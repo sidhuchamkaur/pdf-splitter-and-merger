@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PDF Studio — Merge & Split</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #18181f;
+    --border: #2a2a38;
+    --accent: #c8f05a;
+    --accent2: #5af0c8;
+    --accent3: #f05ac8;
+    --text: #e8e8f0;
+    --muted: #6a6a82;
+    --danger: #f05a5a;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.3;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    margin-bottom: 56px;
+  }
+
+  .logo-badge {
+    display: inline-block;
+    background: var(--accent);
+    color: #0a0a0f;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 2px;
+    margin-bottom: 20px;
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(2.4rem, 6vw, 4rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    margin-bottom: 14px;
+  }
+
+  h1 .accent { color: var(--accent); }
+  h1 .accent2 { color: var(--accent2); }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Tab switcher */
+  .tabs {
+    display: flex;
+    gap: 2px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px;
+    margin-bottom: 32px;
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .tab-btn {
+    padding: 10px 28px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: var(--muted);
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .tab-btn.active {
+    background: var(--accent);
+    color: #0a0a0f;
+  }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeUp 0.3s ease; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .dropzone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(200,240,90,0.04) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--accent);
+    background: var(--surface2);
+  }
+
+  .dropzone:hover::before, .dropzone.dragover::before {
+    background: radial-gradient(ellipse at 50% 0%, rgba(200,240,90,0.08) 0%, transparent 70%);
+  }
+
+  .drop-icon {
+    font-size: 3rem;
+    margin-bottom: 16px;
+    display: block;
+    filter: grayscale(0.4);
+  }
+
+  .drop-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .drop-sub {
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.05em;
+  }
+
+  .drop-btn {
+    margin-top: 20px;
+    display: inline-block;
+    padding: 10px 24px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .drop-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  input[type="file"] { display: none; }
+
+  /* File list */
+  .file-list {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .file-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: border-color 0.2s;
+    cursor: grab;
+    user-select: none;
+  }
+
+  .file-item:active { cursor: grabbing; }
+  .file-item.drag-over { border-color: var(--accent2); background: var(--surface2); }
+
+  .file-icon { font-size: 1.4rem; flex-shrink: 0; }
+
+  .file-info { flex: 1; min-width: 0; }
+
+  .file-name {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+  }
+
+  .file-size {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .file-pages {
+    font-size: 11px;
+    color: var(--accent);
+    background: rgba(200,240,90,0.1);
+    padding: 2px 8px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .file-remove {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 1.1rem;
+    padding: 4px;
+    border-radius: 3px;
+    transition: color 0.2s;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
+  .file-remove:hover { color: var(--danger); }
+
+  .drag-handle {
+    color: var(--border);
+    font-size: 1rem;
+    cursor: grab;
+    flex-shrink: 0;
+  }
+
+  /* Hint */
+  .hint {
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    margin-top: 10px;
+  }
+
+  /* Section label */
+  .section-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+    margin-top: 28px;
+  }
+
+  /* Action bar */
+  .action-bar {
+    display: flex;
+    gap: 12px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .btn-primary {
+    flex: 1;
+    min-width: 180px;
+    padding: 14px 28px;
+    background: var(--accent);
+    border: none;
+    border-radius: 5px;
+    color: #0a0a0f;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 30px rgba(200,240,90,0.3);
+  }
+
+  .btn-primary:active { transform: translateY(0); }
+
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .btn-secondary {
+    padding: 14px 20px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+
+  /* Split settings */
+  .split-settings {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+  }
+
+  .radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .radio-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    cursor: pointer;
+  }
+
+  .radio-option input[type="radio"] { display: none; }
+
+  .radio-custom {
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--border);
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 2px;
+    position: relative;
+    transition: border-color 0.2s;
+  }
+
+  .radio-option input:checked + .radio-custom {
+    border-color: var(--accent);
+  }
+
+  .radio-option input:checked + .radio-custom::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+  }
+
+  .radio-label {
+    flex: 1;
+  }
+
+  .radio-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 3px;
+  }
+
+  .radio-desc {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* Input fields */
+  .input-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .input-field {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 9px 14px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    width: 100%;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+
+  .input-field:focus { border-color: var(--accent2); }
+
+  .input-label {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  /* Progress */
+  .progress-wrap {
+    margin-top: 20px;
+    display: none;
+  }
+
+  .progress-wrap.visible { display: block; }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .progress-bar-bg {
+    background: var(--surface2);
+    border-radius: 3px;
+    height: 4px;
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    background: var(--accent);
+    height: 100%;
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.3s;
+  }
+
+  /* Toast */
+  .toast-container {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    z-index: 999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .toast {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 14px 18px;
+    font-size: 13px;
+    color: var(--text);
+    min-width: 260px;
+    animation: slideIn 0.3s ease;
+    pointer-events: all;
+  }
+
+  .toast.error { border-left-color: var(--danger); }
+  .toast.success { border-left-color: var(--accent2); }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  @keyframes slideOut {
+    from { opacity: 1; transform: translateX(0); }
+    to   { opacity: 0; transform: translateX(20px); }
+  }
+
+  /* Info strip */
+  .info-strip {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+
+  .info-pill {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 3px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .info-pill span { color: var(--accent2); }
+
+  /* Split file preview */
+  .split-file-preview {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    margin-top: 0;
+  }
+
+  .split-page-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .page-chip {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    transition: all 0.15s;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .page-chip.selected {
+    background: rgba(200,240,90,0.1);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* Divider */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 28px 0;
+  }
+
+  /* Footer */
+  footer {
+    text-align: center;
+    margin-top: 60px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+
+  footer span { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="logo-badge">PDF Studio v1.0</div>
+    <h1><span class="accent">Merge</span> &amp; <span class="accent2">Split</span><br>PDFs</h1>
+    <p class="subtitle">// 100% client-side · no uploads · no servers</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('merge')">⊕ Merge</button>
+    <button class="tab-btn" onclick="switchTab('split')">⊘ Split</button>
+  </div>
+
+  <!-- ===== MERGE PANEL ===== -->
+  <div id="panel-merge" class="panel active">
+
+    <div class="dropzone" id="merge-dropzone" onclick="document.getElementById('merge-input').click()">
+      <span class="drop-icon">📂</span>
+      <div class="drop-title">Drop your PDF files here</div>
+      <div class="drop-sub">or click to browse — supports multiple files at once</div>
+      <span class="drop-btn">Browse Files</span>
+    </div>
+    <input type="file" id="merge-input" multiple accept=".pdf" onchange="handleMergeFiles(this.files)"/>
+
+    <div id="merge-file-list" class="file-list"></div>
+    <p class="hint" id="merge-drag-hint" style="display:none">↕ drag rows to reorder</p>
+
+    <div class="action-bar">
+      <button class="btn-primary" id="merge-btn" onclick="mergePDFs()" disabled>Merge PDFs →</button>
+      <button class="btn-secondary" onclick="clearMerge()">Clear All</button>
+    </div>
+
+    <div class="progress-wrap" id="merge-progress">
+      <div class="progress-label">
+        <span id="merge-progress-label">Merging…</span>
+        <span id="merge-progress-pct">0%</span>
+      </div>
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="merge-bar"></div></div>
+    </div>
+
+  </div>
+
+  <!-- ===== SPLIT PANEL ===== -->
+  <div id="panel-split" class="panel">
+
+    <div class="dropzone" id="split-dropzone" onclick="document.getElementById('split-input').click()">
+      <span class="drop-icon">📄</span>
+      <div class="drop-title">Drop a PDF to split</div>
+      <div class="drop-sub">select one PDF file</div>
+      <span class="drop-btn">Browse File</span>
+    </div>
+    <input type="file" id="split-input" accept=".pdf" onchange="handleSplitFile(this.files[0])"/>
+
+    <div id="split-info" style="display:none">
+      <div class="info-strip" id="split-info-pills"></div>
+      <hr class="divider"/>
+
+      <div class="section-label">Split Mode</div>
+      <div class="split-settings">
+        <div class="radio-group">
+          <label class="radio-option">
+            <input type="radio" name="split-mode" value="all" checked onchange="updateSplitMode()"/>
+            <div class="radio-custom"></div>
+            <div class="radio-label">
+              <div class="radio-title">Extract All Pages</div>
+              <div class="radio-desc">Save each page as an individual PDF file</div>
+            </div>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="split-mode" value="range" onchange="updateSplitMode()"/>
+            <div class="radio-custom"></div>
+            <div class="radio-label">
+              <div class="radio-title">Extract Page Range</div>
+              <div class="radio-desc">Save a specific range of pages as one PDF</div>
+              <div class="input-row" id="range-row" style="display:none">
+                <span class="input-label">Pages:</span>
+                <input class="input-field" id="range-input" placeholder="e.g. 1-3, 5, 7-9" style="flex:1" />
+              </div>
+            </div>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="split-mode" value="select" onchange="updateSplitMode()"/>
+            <div class="radio-custom"></div>
+            <div class="radio-label">
+              <div class="radio-title">Select Pages</div>
+              <div class="radio-desc">Click to toggle pages — selected pages become one PDF</div>
+              <div id="page-select-grid" style="display:none">
+                <div class="split-page-grid" id="page-chips"></div>
+              </div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button class="btn-primary" id="split-btn" onclick="splitPDF()">Split PDF →</button>
+        <button class="btn-secondary" onclick="clearSplit()">Clear</button>
+      </div>
+
+      <div class="progress-wrap" id="split-progress">
+        <div class="progress-label">
+          <span id="split-progress-label">Splitting…</span>
+          <span id="split-progress-pct">0%</span>
+        </div>
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="split-bar"></div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<footer>Built with <span>pdf-lib</span> · All processing happens in your browser</footer>
+
+<script>
+// ===== STATE =====
+let mergeFiles = [];   // {file, name, size, pages}
+let splitFile = null;
+let splitPdfBytes = null;
+let splitTotalPages = 0;
+let selectedPages = new Set();
+let dragSrcIdx = null;
+
+// ===== TABS =====
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0&&tab==='merge')||(i===1&&tab==='split')));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+tab).classList.add('active');
+}
+
+// ===== TOAST =====
+function toast(msg, type='info') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { t.style.animation = 'slideOut 0.3s ease forwards'; setTimeout(() => t.remove(), 300); }, 3500);
+}
+
+// ===== FORMAT HELPERS =====
+function fmtSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(2) + ' MB';
+}
+
+async function countPages(file) {
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await PDFLib.PDFDocument.load(buf, {ignoreEncryption: true});
+    return pdf.getPageCount();
+  } catch { return '?'; }
+}
+
+// ===== MERGE =====
+async function handleMergeFiles(files) {
+  for (const f of files) {
+    if (!f.name.toLowerCase().endsWith('.pdf')) { toast(`${f.name} is not a PDF`, 'error'); continue; }
+    const pages = await countPages(f);
+    mergeFiles.push({ file: f, name: f.name, size: f.size, pages });
+  }
+  renderMergeList();
+  document.getElementById('merge-input').value = '';
+}
+
+function renderMergeList() {
+  const list = document.getElementById('merge-file-list');
+  const hint = document.getElementById('merge-drag-hint');
+  list.innerHTML = '';
+  if (!mergeFiles.length) { hint.style.display='none'; document.getElementById('merge-btn').disabled=true; return; }
+  hint.style.display = mergeFiles.length>1 ? 'block' : 'none';
+  document.getElementById('merge-btn').disabled = false;
+
+  mergeFiles.forEach((f, i) => {
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    item.draggable = true;
+    item.dataset.idx = i;
+    item.innerHTML = `
+      <span class="drag-handle" title="Drag to reorder">⠿</span>
+      <span class="file-icon">📄</span>
+      <div class="file-info">
+        <div class="file-name">${f.name}</div>
+        <div class="file-size">${fmtSize(f.size)}</div>
+      </div>
+      <span class="file-pages">${f.pages} ${f.pages===1?'page':'pages'}</span>
+      <button class="file-remove" title="Remove" onclick="removeMergeFile(${i})">✕</button>
+    `;
+    item.addEventListener('dragstart', e => { dragSrcIdx = i; e.dataTransfer.effectAllowed='move'; item.style.opacity='0.5'; });
+    item.addEventListener('dragend', () => { item.style.opacity='1'; document.querySelectorAll('.file-item').forEach(el=>el.classList.remove('drag-over')); });
+    item.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect='move'; item.classList.add('drag-over'); });
+    item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+    item.addEventListener('drop', e => { e.preventDefault(); if (dragSrcIdx!==null && dragSrcIdx!==i) { const a=mergeFiles.splice(dragSrcIdx,1)[0]; mergeFiles.splice(i,0,a); renderMergeList(); } });
+    list.appendChild(item);
+  });
+}
+
+function removeMergeFile(i) { mergeFiles.splice(i,1); renderMergeList(); }
+function clearMerge() { mergeFiles=[]; renderMergeList(); setProgress('merge',0,false); }
+
+async function mergePDFs() {
+  if (!mergeFiles.length) return;
+  const btn = document.getElementById('merge-btn');
+  btn.disabled = true;
+  setProgress('merge', 0, true, 'Merging…');
+
+  try {
+    const merged = await PDFLib.PDFDocument.create();
+    for (let i=0; i<mergeFiles.length; i++) {
+      const buf = await mergeFiles[i].file.arrayBuffer();
+      const src = await PDFLib.PDFDocument.load(buf);
+      const pages = await merged.copyPages(src, src.getPageIndices());
+      pages.forEach(p => merged.addPage(p));
+      setProgress('merge', Math.round(((i+1)/mergeFiles.length)*90), true, `Processing file ${i+1} of ${mergeFiles.length}…`);
+    }
+    setProgress('merge', 95, true, 'Finalizing…');
+    const bytes = await merged.save();
+    setProgress('merge', 100, true, 'Done!');
+    download(bytes, 'merged.pdf');
+    toast(`Merged ${mergeFiles.length} files → merged.pdf`, 'success');
+  } catch(e) {
+    toast('Merge failed: ' + e.message, 'error');
+    console.error(e);
+  }
+  btn.disabled = false;
+  setTimeout(() => setProgress('merge',0,false), 2000);
+}
+
+// ===== SPLIT =====
+async function handleSplitFile(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.pdf')) { toast('Please select a PDF file', 'error'); return; }
+  splitFile = file;
+  splitPdfBytes = await file.arrayBuffer();
+  const pdf = await PDFLib.PDFDocument.load(splitPdfBytes);
+  splitTotalPages = pdf.getPageCount();
+  selectedPages = new Set(Array.from({length:splitTotalPages},(_,i)=>i));
+
+  document.getElementById('split-info').style.display = 'block';
+  const pills = document.getElementById('split-info-pills');
+  pills.innerHTML = `<div class="info-pill">📄 ${file.name}</div><div class="info-pill">Size: <span>${fmtSize(file.size)}</span></div><div class="info-pill">Pages: <span>${splitTotalPages}</span></div>`;
+
+  buildPageChips();
+  updateSplitMode();
+  document.getElementById('split-input').value='';
+}
+
+function buildPageChips() {
+  const grid = document.getElementById('page-chips');
+  grid.innerHTML='';
+  for(let i=0;i<splitTotalPages;i++){
+    const chip = document.createElement('div');
+    chip.className = 'page-chip selected';
+    chip.textContent = `Pg ${i+1}`;
+    chip.dataset.idx = i;
+    chip.onclick = () => {
+      if(selectedPages.has(i)) selectedPages.delete(i);
+      else selectedPages.add(i);
+      chip.classList.toggle('selected', selectedPages.has(i));
+    };
+    grid.appendChild(chip);
+  }
+}
+
+function updateSplitMode() {
+  const mode = document.querySelector('input[name="split-mode"]:checked').value;
+  document.getElementById('range-row').style.display       = mode==='range' ? 'flex' : 'none';
+  document.getElementById('page-select-grid').style.display = mode==='select' ? 'block' : 'none';
+}
+
+function parseRange(str, max) {
+  const pages = new Set();
+  const parts = str.split(',').map(s=>s.trim()).filter(Boolean);
+  for(const p of parts){
+    if(p.includes('-')){
+      const [a,b]=p.split('-').map(Number);
+      if(isNaN(a)||isNaN(b)) throw new Error(`Invalid range: "${p}"`);
+      for(let i=Math.max(1,a);i<=Math.min(max,b);i++) pages.add(i-1);
+    } else {
+      const n=Number(p);
+      if(isNaN(n)||n<1||n>max) throw new Error(`Invalid page number: "${p}"`);
+      pages.add(n-1);
+    }
+  }
+  return [...pages].sort((a,b)=>a-b);
+}
+
+function clearSplit() {
+  splitFile=null; splitPdfBytes=null; splitTotalPages=0;
+  document.getElementById('split-info').style.display='none';
+  setProgress('split',0,false);
+}
+
+async function splitPDF() {
+  if (!splitPdfBytes) return;
+  const mode = document.querySelector('input[name="split-mode"]:checked').value;
+  const btn = document.getElementById('split-btn');
+  btn.disabled=true;
+
+  try {
+    const srcDoc = await PDFLib.PDFDocument.load(splitPdfBytes);
+
+    if(mode==='all'){
+      setProgress('split',0,true,'Extracting pages…');
+      for(let i=0;i<splitTotalPages;i++){
+        const newDoc = await PDFLib.PDFDocument.create();
+        const [page] = await newDoc.copyPages(srcDoc,[i]);
+        newDoc.addPage(page);
+        const bytes = await newDoc.save();
+        download(bytes, `page_${i+1}.pdf`);
+        setProgress('split', Math.round(((i+1)/splitTotalPages)*100), true, `Saving page ${i+1} of ${splitTotalPages}…`);
+        await new Promise(r=>setTimeout(r,30));
+      }
+      toast(`Extracted ${splitTotalPages} pages!`, 'success');
+
+    } else if(mode==='range'){
+      const rangeStr = document.getElementById('range-input').value.trim();
+      if(!rangeStr) { toast('Please enter a page range', 'error'); btn.disabled=false; return; }
+      const indices = parseRange(rangeStr, splitTotalPages);
+      if(!indices.length) { toast('No valid pages in range', 'error'); btn.disabled=false; return; }
+      setProgress('split',20,true,'Extracting range…');
+      const newDoc = await PDFLib.PDFDocument.create();
+      const pages = await newDoc.copyPages(srcDoc, indices);
+      pages.forEach(p=>newDoc.addPage(p));
+      setProgress('split',80,true,'Saving…');
+      const bytes = await newDoc.save();
+      download(bytes, 'extracted_range.pdf');
+      setProgress('split',100,true,'Done!');
+      toast(`Extracted ${indices.length} pages as extracted_range.pdf`, 'success');
+
+    } else if(mode==='select'){
+      if(!selectedPages.size) { toast('Select at least one page', 'error'); btn.disabled=false; return; }
+      const indices = [...selectedPages].sort((a,b)=>a-b);
+      setProgress('split',20,true,'Extracting selected pages…');
+      const newDoc = await PDFLib.PDFDocument.create();
+      const pages = await newDoc.copyPages(srcDoc, indices);
+      pages.forEach(p=>newDoc.addPage(p));
+      setProgress('split',80,true,'Saving…');
+      const bytes = await newDoc.save();
+      download(bytes, 'selected_pages.pdf');
+      setProgress('split',100,true,'Done!');
+      toast(`Saved ${indices.length} selected pages!`, 'success');
+    }
+
+  } catch(e) {
+    toast('Split failed: ' + e.message, 'error');
+    console.error(e);
+  }
+
+  btn.disabled=false;
+  setTimeout(()=>setProgress('split',0,false),2000);
+}
+
+// ===== UTILITIES =====
+function setProgress(panel, pct, visible, label='') {
+  const wrap = document.getElementById(panel+'-progress');
+  wrap.classList.toggle('visible', visible);
+  document.getElementById(panel+'-bar').style.width = pct+'%';
+  document.getElementById(panel+'-progress-pct').textContent = pct+'%';
+  if(label) document.getElementById(panel+'-progress-label').textContent = label;
+}
+
+function download(bytes, filename) {
+  const blob = new Blob([bytes], {type:'application/pdf'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href=url; a.download=filename; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+
+// ===== DRAG & DROP ON DROPZONES =====
+function setupDropzone(id, handler, multiple) {
+  const zone = document.getElementById(id);
+  zone.addEventListener('dragover', e=>{ e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', ()=>zone.classList.remove('dragover'));
+  zone.addEventListener('drop', e=>{
+    e.preventDefault(); zone.classList.remove('dragover');
+    const files = [...e.dataTransfer.files].filter(f=>f.name.toLowerCase().endsWith('.pdf'));
+    if(!files.length){ toast('Please drop PDF files only', 'error'); return; }
+    if(multiple) handler(files);
+    else handler(files[0]);
+  });
+}
+
+setupDropzone('merge-dropzone', handleMergeFiles, true);
+setupDropzone('split-dropzone', handleSplitFile, false);
+</script>
+</body>
+</html>
